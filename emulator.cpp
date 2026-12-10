@@ -129,6 +129,24 @@ struct Display
   }
 };
 
+
+/**
+ * Keypad holds the state of the 16 keys 0 -> F
+ * true means they are currently being clicked
+ */
+struct Keypad
+{
+  static constexpr int KEY_COUNT = 16;
+
+  bool keys[KEY_COUNT] = {};
+  
+  void reset()
+  {
+    std::memset(keys, false, sizeof(keys));
+  }
+};
+
+
 int main()
 {
   
