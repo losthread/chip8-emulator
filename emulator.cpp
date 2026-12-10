@@ -7,7 +7,7 @@
  * 2. Display: 64 x 32 display monochrome white
  * 3. A "PC" program counter register to point to the current instruction in memory
  * 4. 16-bit index register called "I" to point at locatons in memory (I and PC can only address 12 bits)
- * 5. A stack for 16-bit addresses, which is used to call subroutines/funcs and return from them
+ * 5. A stack for upto 16 addresses, which is used to call subroutines/funcs and return from them
  * 6. An 8-bit delay timer decrememnted at 60Hz until it reaches 0
  * 7. An 8-bit sound timer which is also like the delay timer but beeps till it reaches 0
  * 8. 16, 8-bit general purpose variable registers numbered 0 to F hex, called V0 to VF
@@ -136,13 +136,41 @@ struct Display
  */
 struct Keypad
 {
-  static constexpr int KEY_COUNT = 16;
+  static constexpr std::size_t KEY_COUNT = 16;
 
   bool keys[KEY_COUNT] = {};
   
   void reset()
   {
     std::memset(keys, false, sizeof(keys));
+  }
+};
+
+
+/**
+ * Stack holds 16 return addresses, used to call func/subroutines and return from them
+ */
+struct Stack
+{
+  static constexpr std::size_t MAX_SIZE = 16;
+  
+  u_int16_t stack[MAX_SIZE] = {};
+  std::size_t sp = 0;               // stack pointer points at current instruction executing
+
+  /**
+   * @param address is the address of the instruction in stack
+   */
+  void push(u_int16_t address)
+  {
+    stack[sp++] = address;
+  }
+
+  /**
+   * @return the value popped outta stack after executing
+   */
+  uint16_t pop()
+  {
+    return stack[sp--];
   }
 };
 
