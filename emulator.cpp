@@ -170,7 +170,7 @@ struct Stack
    */
   uint16_t pop()
   {
-    return stack[sp--];
+    return stack[--sp];
   }
 };
 

@@ -37,6 +37,7 @@
 *.exe
 *.out
 *.app
+chip8
 
 # Build directories
 [Bb]uild/
@@ -66,3 +67,6 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# IDE
+.vscode
