@@ -4,7 +4,7 @@
  * @Author: Parth Naik
  * Specification sof CHIP-8:
  * 1. Direct access to 4Kb RAM
- * 2. Display: 64 x 32 pixels monochrome white
+ * 2. Display: 64 x 32 display monochrome white
  * 3. A "PC" program counter register to point to the current instruction in memory
  * 4. 16-bit index register called "I" to point at locatons in memory (I and PC can only address 12 bits)
  * 5. A stack for 16-bit addresses, which is used to call subroutines/funcs and return from them
@@ -107,6 +107,25 @@ struct CPU
   void cycle()
   {
     return;
+  }
+};
+
+
+/**
+ * Display buffer holds the 64x32 monochrome screen
+ * Each pixel is one byte 1/0
+ */
+struct Display
+{
+  static constexpr int HEIGHT = 32;
+  static constexpr int WIDTH = 64;
+
+  uint8_t display[HEIGHT][WIDTH] = {};
+
+  // turns every pixel 0
+  void clear()
+  {
+    std::memset(display, 0, sizeof(display));
   }
 };
 
