@@ -1,5 +1,5 @@
 /**
- * This is the only file the interpreter will have
+ * This is the only file the emulator will have
  * Graphics by SDL3
  * @Author: Parth Naik
  * Specification sof CHIP-8:
@@ -20,6 +20,9 @@
 #include <iterator>
 #include <cstring>
 #include <fstream>
+#include <random>
+#include <vector>
+#include <cstdio>
 
 /**
  * The memory class contains:
@@ -92,26 +95,6 @@ struct Memory
 
 
 /**
- * Holds the CHIP-8's registers and timers
- */
-struct CPU
-{
-  // 16, 8 bit general purpose registers V0 -> VF. VF doubles as a flag register
-  uint8_t V[16] = {};
-  uint16_t I = 0;                   // Index register, points at mem. addresses
-  uint16_t pc = 0x200;              // Program counter, points at current running program starting from 0x200
-  uint8_t delay_timer = 0;          // delay timer counts down to 0 at 60Hz
-  uint8_t sound_timer = 0;          // delay timer counts down to 0 at 60Hz while beeping
-
-  // runs one cpu cycle: fetch -> decode -> execute
-  void cycle()
-  {
-    return;
-  }
-};
-
-
-/**
  * Display buffer holds the 64x32 monochrome screen
  * Each pixel is one byte 1/0
  */
@@ -126,6 +109,41 @@ struct Display
   void clear()
   {
     std::memset(display, 0, sizeof(display));
+  }
+
+  /**
+   * XORs an n-row sprite into the screen at (vx, vy). Used by DXYN.
+   * Returns true if any lit pixel was turned off (sets VF).
+   */
+  bool draw(uint8_t sprite[], int n, int vx, int vy)
+  {
+    bool collision = false;
+    vx %= WIDTH;                       // starting position wraps
+    vy %= HEIGHT;
+
+    for (int row = 0; row < n; row++)
+    {
+      int py = vy + row;
+      if (py >= HEIGHT)                // clip at bottom edge
+        break;
+
+      uint8_t bits = sprite[row];
+      for (int col = 0; col < 8; col++)
+      {
+        int px = vx + col;
+        if (px >= WIDTH)               // clip at right edge
+          break;
+
+        if (bits & (0x80 >> col))
+        {
+          uint8_t& pixel = display[py][px];
+          if (pixel)
+            collision = true;          // lit pixel turned off
+          pixel ^= 1;
+        }
+      }
+    }
+    return collision;
   }
 };
 
@@ -154,13 +172,13 @@ struct Stack
 {
   static constexpr std::size_t MAX_SIZE = 16;
   
-  u_int16_t stack[MAX_SIZE] = {};
+  uint16_t stack[MAX_SIZE] = {};
   std::size_t sp = 0;               // stack pointer points at current instruction executing
 
   /**
    * @param address is the address of the instruction in stack
    */
-  void push(u_int16_t address)
+  void push(uint16_t address)
   {
     stack[sp++] = address;
   }
@@ -175,9 +193,266 @@ struct Stack
 };
 
 
-int main()
+/**
+ * Holds the CHIP-8's registers and timers
+ */
+struct CPU
 {
-  
+  // 16, 8 bit general purpose registers V0 -> VF. VF doubles as a flag register
+  uint8_t V[16] = {};
+  uint16_t I = 0;                   // Index register, points at mem. addresses
+  uint16_t pc = 0x200;              // Program counter, points at current running program starting from 0x200
+  uint8_t delay_timer = 0;          // delay timer counts down to 0 at 60Hz
+  uint8_t sound_timer = 0;          // delay timer counts down to 0 at 60Hz while beeping
+
+  // runs one cpu cycle: fetch -> decode -> execute
+  void cycle(Memory &memory, Display &display, Stack &stack, Keypad &keys)
+  {
+    // Fetch: read 2 bytes at pc and combine them into 16 bit opcode
+    uint16_t opcode = (static_cast<uint16_t>(memory.data[pc & 0x0FFF]) << 8) | memory.data[(pc + 1) & 0x0FFF];
+
+    // move to next 2 instructions
+    pc += 2;
+
+    /**
+     * Decode separate fetched instructions
+     * First nibble of opcode tells what kind of instruction it is
+     * X - 2nd nibble used to look up one of registers (VX) V0 to VF
+     * Y - 3rd nibble also used to look up one of registers (VY) V0 to VF
+     * N - 4th nibble. 4 bit num
+     * NN - 3rd and 4th nibbles. 8 bit num
+     * NNN - 2nd, 3rd and 4th nibbles. 12 bit memory address
+     */
+
+    // mask the bits with 0 and preserve the ones with F
+    // right shift so that nibbles go near LSB
+    uint8_t  x   = (opcode & 0x0F00u) >> 8;
+    uint8_t  y   = (opcode & 0x00F0u) >> 4;
+    uint8_t  n   = opcode & 0x000Fu;
+    uint8_t  nn  = opcode & 0x00FFu;
+    uint16_t nnn = opcode & 0x0FFFu;
+
+    // Execute: the first nibble tells the instruction family
+    switch (opcode & 0xF000u)
+    {
+      case 0x0000:
+        switch (opcode)
+        {
+          case 0x00E0:              // clear screen
+            display.clear();
+            break;
+          
+          case 0x00EE:              // return from subroutine
+            pc = stack.pop();
+            break;
+        }
+        break;                      // 0NNN (machine routine) ignored
+
+      case 0x1000:                  // 1NNN: jump
+        pc = nnn;
+        break;
+
+      case 0x2000:                  // 2NNN: call subroutine
+        stack.push(pc);
+        pc = nnn;
+        break;
+
+      case 0x3000:                  // 3XNN: skip if VX = NN
+        if (V[x] == nn)
+          pc += 2;
+        break;
+      
+      case 0x4000:                  // 4XNN: skip if VX != NN
+        if (V[x] != nn)
+          pc += 2;
+        break;
+      
+      case 0x5000:                  // 5XY0: skip if VX == VY
+        if (V[x] == V[y])
+          pc += 2;
+        break;
+
+      case 0x6000:                  // 6XNN: set VX
+        V[x] = nn;
+        break;
+
+      case 0x7000:                  // 7XNN: add NN to VX
+        V[x] += nn;
+        break;
+      
+      case 0x8000:                  // ALU: arithematic and logical unit
+        switch (n)
+        {
+          case 0x0:                 // 8XY0: VX = VY
+            V[x] = V[y];
+            break;
+
+          case 0x1:                 // 8XY1: VX |= VY
+            V[x] |= V[y];
+            break;
+
+          case 0x2:                 // 8XY2: VX &= VY
+            V[x] &= V[y];
+            break;
+
+          case 0x3:                 // 8XY3: VX ^= VY
+            V[x] ^= V[y];
+            break;
+
+          case 0x4: 
+          {                        // 8XY4: VX += VY, and VF for carry
+            uint16_t sum = V[x] + V[y];
+            V[x] = sum & 0x00FFu;   // mask 1st and 2nd nibble
+            V[15] = sum > 0x00FFu ? 1 : 0;
+            break;
+          }
+
+          case 0x5: 
+          {                        // 8XY5: VX -= VY, and VF 1 if no borrow 0 if borrow
+            uint8_t borrow = (V[x] >= V[y]) ? 1 : 0;
+            V[x] = static_cast<uint8_t>(V[x] - V[y]);
+            V[15] = borrow;
+            break;
+          }
+
+          case 0x6: 
+          {                        // 8XY6: shift VX right, VF = bit shifted out
+            uint8_t lsb = V[x] & 0x00000001;
+            V[x] >>= 1;
+            V[15] = lsb;
+            break;
+          }
+
+          case 0x7: 
+          {                        // 8XY7: VX = VY - VX and VF 1 if no borrow 0 if borrow
+            uint8_t borrow = (V[y] >= V[x]) ? 1 : 0;
+            V[x] = static_cast<uint8_t>(V[y] - V[x]);
+            V[15] = borrow;
+            break;
+          }
+
+          case 0xE: 
+          {                        // 8XYE: shift VX left, VF = bit shifted out
+            uint8_t msb = (V[x] >> 7) & 0x00000001;
+            V[x] <<= 1;
+            V[15] = msb;
+            break;
+          }
+        }
+        break;
+
+      case 0x9000:                  // 9XY0: skip if VX != VY
+        if (V[x] != V[y])
+          pc += 2;
+        break;
+
+      case 0xA000:                  // ANNN: set I
+        I = nnn;
+        break;
+
+      case 0xB000:                  // BNNN: jump to nnn + V0
+        pc = nnn + V[0];
+        break;
+
+      case 0xC000: 
+      {                             // CXNN: VX = random AND NN
+        static std::mt19937 rng{std::random_device{}()};
+        std::uniform_int_distribution<int> dist(0, 255);
+        V[x] = dist(rng) & nn;
+        break;
+      }
+
+      case 0xD000: 
+      {                             // DXYN: draw n-row sprite at (VX, VY)
+        // copy the sprite out of memory, wrapping the address
+        uint8_t sprite[15];
+        for (int i = 0; i < n; i++)
+          sprite[i] = memory.data[(I + i) & 0x0FFF];
+
+        V[0xF] = display.draw(sprite, n, V[x], V[y]) ? 1 : 0;
+        break;
+      }
+
+      case 0xE000:                  // key input
+        switch (nn)
+        {
+          case 0x9E:                // EX9E: skip if key VX is down
+            if (keys.keys[V[x] & 0x0F])
+              pc += 2;
+            break;
+
+          case 0xA1:                // EXA1: skip if key VX is up
+            if (!keys.keys[V[x] & 0x0F])
+              pc += 2;
+            break;
+        }
+        break;
+
+      case 0xF000:                  // timers, memory, and misc
+        switch (nn)
+        {
+          case 0x07:                // FX07: VX = delay timer
+            V[x] = delay_timer;
+            break;
+
+          case 0x0A: 
+          {                         // FX0A: wait for a key, store it in VX
+            bool pressed = false;
+            for (int k = 0; k < 16; k++)
+            {
+              if (keys.keys[k])
+              {
+                V[x] = k;
+                pressed = true;
+                break;
+              }
+            }
+            if (!pressed)
+              pc -= 2;              // run this instruction again next cycle
+            break;
+          }
+
+          case 0x15:                // FX15: delay timer = VX
+            delay_timer = V[x];
+            break;
+
+          case 0x18:                // FX18: sound timer = VX
+            sound_timer = V[x];
+            break;
+
+          case 0x1E:                // FX1E: I += VX
+            I += V[x];
+            break;
+
+          case 0x29:                // FX29: I = address of the font digit in VX
+            I = Memory::FONT_START + (V[x] & 0x0F) * 5;
+            break;
+
+          case 0x33:                // FX33: store VX as 3 decimal digits at I
+            memory.data[I & 0x0FFF]       = V[x] / 100;
+            memory.data[(I + 1) & 0x0FFF] = (V[x] / 10) % 10;
+            memory.data[(I + 2) & 0x0FFF] = V[x] % 10;
+            break;
+
+          case 0x55:                // FX55: store V0 to VX in memory at I
+            for (int i = 0; i <= x; i++)
+              memory.data[(I + i) & 0x0FFF] = V[i];
+            break;
+
+          case 0x65:                // FX65: load V0 to VX from memory at I
+            for (int i = 0; i <= x; i++)
+              V[i] = memory.data[(I + i) & 0x0FFF];
+            break;
+        }
+        break;
+    }
+  }
+};
+
+
+int main(int argc, char *argv[])
+{
+
 
   return 0;
 }
