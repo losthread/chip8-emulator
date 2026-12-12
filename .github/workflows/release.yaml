@@ -48,7 +48,7 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-SDL3
+            mingw-w64-ucrt-x86_64-sdl3
             mingw-w64-ucrt-x86_64-pkgconf
 
       - name: Build (macOS/Linux)
