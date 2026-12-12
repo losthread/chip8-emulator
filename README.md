@@ -25,7 +25,7 @@ brew install sdl3 pkg-config
 ```
 
 Linux: check your distro's pkg manager(apt search sdl3, pacman -Ss sdl3)
-if its not packaged built SDL3 from source
+if its not packaged then build SDL3 from source
 
 ```bash
 git clone https://github.com/libsdl-org/SDL.git -b release-3.2.x
