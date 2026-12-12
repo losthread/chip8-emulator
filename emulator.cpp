@@ -68,7 +68,7 @@ struct Memory
   }
 
   /**
-   * @param path path to the .ch8 ROM program or game
+   * @param path to the .ch8 ROM program or game
    * @return true if read else false
    * size is checked for buffer overflow before writing to RAM
    * then loads a ROM file into RAM starting at address 0x200
@@ -158,6 +158,7 @@ struct Keypad
 
   bool keys[KEY_COUNT] = {};
   
+  // unpress all keys set their values to false
   void reset()
   {
     std::memset(keys, false, sizeof(keys));
@@ -204,6 +205,15 @@ struct CPU
   uint16_t pc = 0x200;              // Program counter, points at current running program starting from 0x200
   uint8_t delay_timer = 0;          // delay timer counts down to 0 at 60Hz
   uint8_t sound_timer = 0;          // delay timer counts down to 0 at 60Hz while beeping
+
+  // counts timers down, call 60 times per second
+  void tick_timers()
+  {
+    if (delay_timer > 0)
+      delay_timer--;
+    if (sound_timer > 0)
+      sound_timer--;
+  }
 
   // runs one cpu cycle: fetch -> decode -> execute
   void cycle(Memory &memory, Display &display, Stack &stack, Keypad &keys)
@@ -452,7 +462,44 @@ struct CPU
 
 int main(int argc, char *argv[])
 {
+  if (argc < 2)
+  {
+    std::fprintf(stderr, "usage: %s <rom.ch8>\n", argv[0]);
+    return 1;
+  }
 
+  Memory memory;
+  Display display;
+  Stack stack;
+  Keypad keys;
+  CPU cpu;
+
+  memory.reset();
+  keys.reset();
+
+  if (!memory.loadROM(argv[1]))
+  {
+    std::fprintf(stderr, "could not load ROM: %s\n", argv[1]);
+    return 1;
+  }
+
+  // CHIP-8 runs about 700 instructions per second, so about 12 per 60Hz frame
+  const int CYLCES_PER_FRAME = 12;
+
+
+  while (true)
+  {
+    // run several instructions
+    for (int i = 0; i < CYLCES_PER_FRAME; i++)
+      cpu.cycle(memory, display, stack, keys);
+
+    // timers count down at 60Hz, so once per frame
+    cpu.tick_timers();
+
+    // SDL: handle window events and set keys.keys[] here
+    // SDL: draw display.display to the window here
+    // SDL: wait about 16 ms here so the loop runs at 60 frames per second
+  }
 
   return 0;
 }
