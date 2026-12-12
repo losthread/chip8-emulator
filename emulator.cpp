@@ -23,6 +23,7 @@
 #include <random>
 #include <vector>
 #include <cstdio>
+#include <SDL3/SDL.h>
 
 /**
  * The memory class contains:
@@ -460,6 +461,52 @@ struct CPU
 };
 
 
+/**
+ * Maps a PC keyboard key to a CHIP-8 key, using the usual 1234/QWER/ASDF/ZXCV layout
+ * @return the CHIP-8 key 0 to F, or -1 if the key is not mapped
+ */
+int key_to_chip8(SDL_Keycode key)
+{
+  switch (key)
+  {
+    case SDLK_1: 
+      return 0x1;
+    case SDLK_2: 
+      return 0x2;
+    case SDLK_3: 
+      return 0x3;
+    case SDLK_4: 
+      return 0xC;
+    case SDLK_Q: 
+      return 0x4;
+    case SDLK_W: 
+      return 0x5;
+    case SDLK_E: 
+      return 0x6;
+    case SDLK_R: 
+      return 0xD;
+    case SDLK_A: 
+      return 0x7;
+    case SDLK_S: 
+      return 0x8;
+    case SDLK_D: 
+      return 0x9;
+    case SDLK_F: 
+      return 0xE;
+    case SDLK_Z: 
+      return 0xA;
+    case SDLK_X: 
+      return 0x0;
+    case SDLK_C: 
+      return 0xB;
+    case SDLK_V:
+      return 0xF;
+    default:
+      return -1;
+  }
+}
+
+
 int main(int argc, char *argv[])
 {
   if (argc < 2)
@@ -483,23 +530,115 @@ int main(int argc, char *argv[])
     return 1;
   }
 
-  // CHIP-8 runs about 700 instructions per second, so about 12 per 60Hz frame
-  const int CYLCES_PER_FRAME = 12;
-
-
-  while (true)
+  // SDL: video for the window, audio for the beep
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
   {
+    SDL_Log("SDL_Init failed: %s", SDL_GetError());
+    return 1;
+  }
+
+  // window is 10x the CHIP-8 resolution so pixels are easy to see
+  SDL_Window* window = SDL_CreateWindow("CHIP-8", Display::WIDTH * 10, Display::HEIGHT * 10, 0);
+  SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
+  SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, Display::WIDTH, Display::HEIGHT) : nullptr;
+  if (!texture)
+  {
+    SDL_Log("SDL setup failed: %s", SDL_GetError());
+    SDL_Quit();
+    return 1;
+  }
+  SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);   // sharp pixels when stretched
+
+  // audio: if no device is available, the emulator still runs silently
+  SDL_AudioSpec spec{};
+  spec.format = SDL_AUDIO_S16;
+  spec.channels = 1;
+  spec.freq = 44100;
+  SDL_AudioStream* audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+  if (audio)
+    SDL_ResumeAudioStreamDevice(audio);
+
+  // CHIP-8 runs about 700 instructions/s, so about 12 per 60Hz frame
+  const int CYCLES_PER_FRAME = 12;
+
+  // beep settings: one frame is 1/60 second of audio, and the tone is 440 Hz
+  const int SAMPLE_RATE = 44100;
+  const int SAMPLES_PER_FRAME = SAMPLE_RATE / 60;
+  const int HALF_PERIOD = SAMPLE_RATE / 440 / 2;
+  int16_t beep[SAMPLES_PER_FRAME];
+  int phase = 0;
+
+  // pixels in the format the texture expects, filled from display each frame
+  uint32_t pixels[Display::HEIGHT][Display::WIDTH];
+
+  // target time for each frame, so the loop runs at 60 frames per second
+  const Uint64 FRAME_NS = SDL_NS_PER_SECOND / 60;
+  Uint64 nextFrame = SDL_GetTicksNS();
+
+  bool running = true;
+  while (running)
+  {
+    // handle window events and keyboard input
+    SDL_Event event;
+    while (SDL_PollEvent(&event))
+    {
+      if (event.type == SDL_EVENT_QUIT)
+      {
+        running = false;
+      }
+      else if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)
+      {
+        int key = key_to_chip8(event.key.key);
+        if (key >= 0)
+          keys.keys[key] = (event.type == SDL_EVENT_KEY_DOWN);
+      }
+    }
+
     // run several instructions
-    for (int i = 0; i < CYLCES_PER_FRAME; i++)
+    for (int i = 0; i < CYCLES_PER_FRAME; i++)
       cpu.cycle(memory, display, stack, keys);
 
     // timers count down at 60Hz, so once per frame
     cpu.tick_timers();
 
-    // SDL: handle window events and set keys.keys[] here
-    // SDL: draw display.display to the window here
-    // SDL: wait about 16 ms here so the loop runs at 60 frames per second
+    // beep while the sound timer is above 0, keeping the queue short
+    if (audio && cpu.sound_timer > 0 && SDL_GetAudioStreamQueued(audio) < static_cast<int>(sizeof(beep)) * 2)
+    {
+      for (int i = 0; i < SAMPLES_PER_FRAME; i++)
+      {
+        beep[i] = (phase < HALF_PERIOD) ? 3000 : -3000;
+        phase = (phase + 1) % (2 * HALF_PERIOD);
+      }
+      SDL_PutAudioStreamData(audio, beep, static_cast<int>(sizeof(beep)));
+    }
+
+    // convert 1 to white and 0 to black, then draw the texture stretched to the window
+    for (int y = 0; y < Display::HEIGHT; y++)
+      for (int x = 0; x < Display::WIDTH; x++)
+        pixels[y][x] = display.display[y][x] ? 0xFFFFFFFF : 0x00000000;
+
+    SDL_UpdateTexture(texture, nullptr, pixels, Display::WIDTH * static_cast<int>(sizeof(uint32_t)));
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+    SDL_RenderPresent(renderer);
+
+    // sleep till the next frame is due
+    nextFrame += FRAME_NS;
+    Uint64 now = SDL_GetTicksNS();
+    if (now < nextFrame)
+      SDL_DelayNS(nextFrame - now);
+    else
+      nextFrame = now;
   }
+
+  if (audio)
+    SDL_DestroyAudioStream(audio);
+
+  SDL_DestroyTexture(texture);
+  SDL_DestroyRenderer(renderer);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
 
   return 0;
 }
