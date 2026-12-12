@@ -1,0 +1,66 @@
+name: Build Releases
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-arm64
+
+          - os: ubuntu-latest
+            name: linux-x86_64
+
+          - os: windows-latest
+            name: windows-x86_64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL3 (macOS)
+        if: runner.os == 'macOS'
+        run: brew install sdl3 pkg-config
+
+      - name: Install SDL3 (Linux)
+        if: runner.os == 'Linux'
+        uses: libsdl-org/setup-sdl@main
+        with:
+          version: 3-latest
+          install-linux-dependencies: true
+
+      - name: Install SDL3 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-SDL3
+            mingw-w64-x86_64-pkgconf
+
+      - name: Build (macOS/Linux)
+        if: runner.os != 'Windows'
+        run: |
+          clang++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          g++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8.exe
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: chip8-${{ matrix.name }}
+          path: |
+            chip8
+            chip8.exe
+          if-no-files-found: error
