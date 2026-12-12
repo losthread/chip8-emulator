@@ -71,6 +71,14 @@ chip8.exe ibm.ch8
 
 ## Running
 
+### After installing a released build
+
+```bash
+./<build_path> <path_to_rom>/<romname>.ch8
+```
+
+### After building from source
+
 ```bash
 ./chip8 roms/<romname>.ch8
 ```
