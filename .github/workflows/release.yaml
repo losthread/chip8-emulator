@@ -6,7 +6,7 @@ on:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -54,19 +54,36 @@ jobs:
       - name: Build (macOS/Linux)
         if: runner.os != 'Windows'
         run: |
-          clang++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8
+          clang++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8-${{ matrix.name }}
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
-          g++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8.exe
+          g++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8-${{ matrix.name }}.exe
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
           name: chip8-${{ matrix.name }}
-          path: |
-            chip8
-            chip8.exe
-          if-no-files-found: error
+          path: chip8-*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
