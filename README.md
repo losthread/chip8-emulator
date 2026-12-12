@@ -1,3 +1,84 @@
 # Chip-8 Emulator
 
-A bare metal Emulator for Chip8 written in c++ (SDL3 for graphics)
+A CHIP-8 Emulator written in c++ with SDL3 for graphics, keyboard input and sound.
+
+## Features
+
+- All 35 CHIP-8 opcodes (except 0NNN as it is for legacy hardware)
+- 4KB RAM with built-in HEX font at 0x50
+- 64x32 black and white display, scaled to 640x320 window
+- 16-bit keypad mapped to the 4 leftmost rows and columns of a QWERTY keyboard
+- Delay and sound timers at 60Hz
+- Sounds timer beeps (with a 440Hz square wave)
+
+## Requirements
+
+- A c++ 17 compiler
+- SDL3
+
+### Installing SDL3
+
+MacOS: (homebrew)
+
+```bash
+brew install sdl3 pkg-config
+```
+
+Linux: check your distro's pkg manager(apt search sdl3, pacman -Ss sdl3)
+if its not packaged built SDL3 from source
+
+```bash
+git clone https://github.com/libsdl-org/SDL.git -b release-3.2.x
+cd SDL
+cmake -B build && cmake --build build
+sudo cmake --install build
+```
+
+Windows: download the SDL3 development package from the [SDL releases page](https://github.com/libsdl-org/SDL/releases) and link it in your IDE or build setup.
+
+## Building
+
+MacOS or Linux:
+
+```bash
+clang++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8
+or
+g++ -std=c++17 emulator.cpp $(pkg-config --cflags --libs sdl3) -o chip8
+```
+
+Windows (minGW):
+
+```bat
+g++ -std=c++17 emulator.cpp -I C:/SDL3/include -L C:/SDL3/lib/x64 -lSDL3 -o chip8.exe
+copy C:\SDL3\lib\x64\SDL3.dll .
+chip8.exe ibm.ch8
+```
+
+## Running
+
+```bash
+./chip8 roms/<romname>.ch8
+```
+
+## Controls
+
+```text
+Keyboard        CHIP-8 keypad
+1 2 3 4    →    1 2 3 C
+Q W E R    →    4 5 6 D
+A S D F    →    7 8 9 E
+Z X C V    →    A 0 B F
+```
+
+## Limitations
+
+- no save, pause, reset
+- no stack overflow/underflow checks
+
+## Reference (high level guide without any code snippets)
+
+https://tobiasvl.github.io/blog/write-a-chip-8-emulator/
+
+## License
+
+MIT
