@@ -2,6 +2,8 @@
 
 A CHIP-8 Emulator written in c++ with SDL3 for graphics, keyboard input and sound.
 
+![CHIP-8 demo](./assets/chip8.png)
+
 ## Features
 
 - All 35 CHIP-8 opcodes (except 0NNN as it is for legacy hardware)
