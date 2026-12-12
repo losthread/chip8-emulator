@@ -13,6 +13,19 @@ A CHIP-8 Emulator written in c++ with SDL3 for graphics, keyboard input and soun
 - Delay and sound timers at 60Hz
 - Sounds timer beeps (with a 440Hz square wave)
 
+## Install from release
+
+Download the latest version from
+[GitHub Releases](https://github.com/losthread/chip8-emulator/releases).
+
+Choose the binary for your platform:
+
+| Platform | Download |
+| --- | --- |
+| macOS (Apple Silicon) | `chip8-macos-arm64` |
+| Linux (x86_64) | `chip8-linux-x86_64` |
+| Windows (x86_64) | `chip8-windows-x86_64.exe` |
+
 ## Requirements
 
 - A c++ 17 compiler
@@ -38,7 +51,7 @@ sudo cmake --install build
 
 Windows: download the SDL3 development package from the [SDL releases page](https://github.com/libsdl-org/SDL/releases) and link it in your IDE or build setup.
 
-## Building
+## Building from source
 
 MacOS or Linux:
 
