@@ -1,12 +1,12 @@
 # Chip-8 Emulator
 
-A CHIP-8 Emulator written in c++ with SDL3 for graphics, keyboard input and sound.
+A CHIP-8 Emulator written in c++ with keyboard input, sound, and SDL3 for graphics.
 
 ![CHIP-8 demo](./assets/chip8.png)
 
 ## Features
 
-- All 35 CHIP-8 opcodes (except 0NNN as it is for legacy hardware)
+- All 35 CHIP-8 opcodes (except 0NNN as it is for borderline ancient hardware)
 - 4KB RAM with built-in HEX font at 0x50
 - 64x32 black and white display, scaled to 640x320 window
 - 16-bit keypad mapped to the 4 leftmost rows and columns of a QWERTY keyboard
@@ -100,7 +100,7 @@ Z X C V    →    A 0 B F
 
 ## Reference (high level guide without any code snippets)
 
-https://tobiasvl.github.io/blog/write-a-chip-8-emulator/
+https://tobiasvl.github.io/blog/write-a-chip-8-emulator/ is a really great resource for anyone who wants to start emulator development with chip-8. It has a really great overview on a CPU works internally.
 
 ## License
 
