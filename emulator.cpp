@@ -2,7 +2,7 @@
  * This is the only file the emulator will have
  * Graphics by SDL3
  * @Author: Parth Naik
- * Specification sof CHIP-8:
+ * Specifications of CHIP-8:
  * 1. Direct access to 4Kb RAM
  * 2. Display: 64 x 32 display monochrome white
  * 3. A "PC" program counter register to point to the current instruction in memory
